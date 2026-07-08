@@ -38,6 +38,9 @@ class RSIMeanReversionStrategy(BaseStrategy):
         self._rsi_recovered: dict[str, bool] = {}
         # Store daily bars separately for RSI calculation
         self._daily_bars: dict[str, pd.DataFrame] = {}
+        # Backtests set this to the historical bar timestamp so strategy
+        # cooldown/recovery state does not depend on wall-clock time.
+        self._current_time: datetime | None = None
 
     @property
     def name(self) -> str:
@@ -157,7 +160,7 @@ class RSIMeanReversionStrategy(BaseStrategy):
         # Check cooldown reset for buy stages
         # Requires: cooldown elapsed AND RSI recovered once
         if symbol in self._last_buy_time:
-            time_since_last_buy = datetime.now() - self._last_buy_time[symbol]
+            time_since_last_buy = self._now() - self._last_buy_time[symbol]
             rsi_recovered = self._rsi_recovered.get(symbol, False)
             if time_since_last_buy >= timedelta(days=cooldown_days) and rsi_recovered:
                 self._buy_stages[symbol] = 0
@@ -288,7 +291,7 @@ class RSIMeanReversionStrategy(BaseStrategy):
 
             if current_rsi <= rsi_threshold:
                 self._buy_stages[symbol] = stage + 1
-                self._last_buy_time[symbol] = datetime.now()
+                self._last_buy_time[symbol] = self._now()
 
                 # Reset sell stages when buying
                 self._sell_stages[symbol] = 0
@@ -352,6 +355,10 @@ class RSIMeanReversionStrategy(BaseStrategy):
             f"Value: {avg_price * quantity:,.0f}"
         )
 
+    def _now(self) -> datetime:
+        """Return historical backtest time when set, otherwise wall-clock time."""
+        return self._current_time or datetime.now()
+
     def _reset_position(self, symbol: str) -> None:
         """Reset all tracking for a symbol after full exit"""
         if symbol in self._entry_prices:
@@ -408,7 +415,7 @@ class RSIMeanReversionStrategy(BaseStrategy):
             else:
                 self._entry_prices[symbol] = new_price
 
-            self._last_buy_time[symbol] = datetime.now()
+            self._last_buy_time[symbol] = self._now()
             self._sell_stages[symbol] = 0
 
         await super().on_fill(fill)

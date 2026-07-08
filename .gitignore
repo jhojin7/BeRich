@@ -39,6 +39,9 @@ ENV/
 logs/
 *.log
 
+# Generated backtest outputs
+reports/backtests/
+
 # Database
 *.db
 *.sqlite
